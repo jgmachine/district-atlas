@@ -1,0 +1,16 @@
+node_modules/
+dist/
+coverage/
+test-results/
+playwright-report/
+*.local
+.env
+.env.*
+!.env.example
+.DS_Store
+/tmp/
+/exports/
+/packed/
+
+# A district pack is its own repository, cloned here (see docs/packs/README.md).
+/district/

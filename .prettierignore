@@ -1,0 +1,10 @@
+dist
+node_modules
+district/data/sources
+district/data/processed
+district/public/map-assets
+package-lock.json
+index.html
+district/verification-report.md
+docs/security/dependencies.md
+exports

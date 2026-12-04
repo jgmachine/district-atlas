@@ -1,0 +1,18 @@
+# docker compose up -d --build     build and start, or rebuild after `git pull`
+services:
+  district-atlas:
+    build: .
+    image: district-atlas:local
+    container_name: district-atlas
+    restart: unless-stopped
+    ports:
+      - '8080:8080'
+    read_only: true
+    tmpfs:
+      - /tmp
+      # nginx writes its config here at start, from deploy/nginx.conf.template
+      - /etc/nginx/conf.d:uid=101,gid=101
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true

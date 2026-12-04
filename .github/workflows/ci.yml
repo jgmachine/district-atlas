@@ -1,0 +1,103 @@
+name: CI
+
+# Every push and pull request: types, lint, unit tests, data validation, production
+# build, end-to-end tests in a real browser, and a dependency audit.
+# Passing CI means the automated checks passed. It is not approval for production use;
+# a person reviews and merges changes.
+
+on:
+  push:
+    branches: [main, 'claude/**', 'codex/**']
+    paths-ignore: ['district/data/refresh.trigger', 'district/data/site-logos.trigger']
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pack:
+    # The platform needs a district pack in district/ to build and test. Without one
+    # (the public repository holds none yet), the other jobs are skipped, not failed.
+    runs-on: ubuntu-latest
+    outputs:
+      present: ${{ steps.look.outputs.present }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: look
+        run: |
+          if [ -f district/district.json ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No district pack in district/, so the build and tests were skipped."
+          fi
+
+  check:
+    needs: pack
+    if: needs.pack.outputs.present == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests
+        run: npm test
+      - name: Validate processed data
+        run: npm run data:validate
+      - name: Production build
+        run: npm run build
+      - name: Install browser for end-to-end tests
+        run: npx playwright install --with-deps chromium
+      - name: End-to-end tests
+        run: npm run test:e2e
+      - name: Dependency audit (fails on high or critical advisories)
+        run: npm audit --audit-level=high
+      - name: Upload test report
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
+
+  container:
+    needs: pack
+    if: needs.pack.outputs.present == 'true'
+    # Proves the Dockerfile still builds. The image is not pushed anywhere.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the image
+        run: docker build -t district-atlas:ci .
+      - name: Start it and check that it answers
+        run: |
+          docker run -d --name atlas -p 8080:8080 district-atlas:ci
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS http://localhost:8080/healthz; then break; fi
+            sleep 2
+          done
+          curl -fsS http://localhost:8080/ | grep -q "District Atlas"
+          curl -fsSI http://localhost:8080/ | grep -qi "content-security-policy"
+          curl -fsS -o /dev/null http://localhost:8080/map-assets/basemap/basemap.pmtiles
+      - name: Check that it follows the PORT variable, as Railway needs
+        run: |
+          docker run -d --name atlas-port -e PORT=3000 -p 3000:3000 district-atlas:ci
+          for attempt in 1 2 3 4 5 6 7 8 9 10; do
+            if curl -fsS http://localhost:3000/healthz; then exit 0; fi
+            sleep 2
+          done
+          docker logs atlas-port
+          exit 1

@@ -1,0 +1,50 @@
+# nginx for District Atlas: a static site with a strict content policy.
+# TLS is expected to end at the reverse proxy or platform in front of this.
+#
+# This is a template: when the container starts, the nginx image replaces ${PORT} with
+# the PORT environment variable (8080 unless the host sets another, as Railway does) and
+# writes the result to /etc/nginx/conf.d/. Only variables that exist in the environment
+# are replaced, so nginx's own $uri is left alone.
+
+server {
+  listen ${PORT};
+  server_name _;
+  root /usr/share/nginx/html;
+  index index.html;
+  server_tokens off;
+
+  # The app loads nothing from other hosts: scripts, styles, fonts, map tiles and data
+  # are all its own files. Inline style attributes are needed by the map library.
+  add_header Content-Security-Policy "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' data: blob:; worker-src 'self' blob:; child-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'self'" always;
+  add_header X-Content-Type-Options "nosniff" always;
+  add_header Referrer-Policy "no-referrer" always;
+  add_header Permissions-Policy "camera=(), microphone=(), geolocation=()" always;
+  add_header Cache-Control "no-cache" always;
+
+  types {
+    application/octet-stream pmtiles;
+  }
+  include /etc/nginx/mime.types;
+
+  gzip on;
+  gzip_types text/css application/javascript application/json image/svg+xml;
+  gzip_min_length 1024;
+
+  location = /healthz {
+    access_log off;
+    add_header Content-Type text/plain;
+    return 200 "ok\n";
+  }
+
+  # File names under /assets carry a hash of their contents, so they can be cached for good.
+  # (Headers set in a location replace the ones above, so they are repeated here.)
+  location /assets/ {
+    add_header Cache-Control "public, max-age=31536000, immutable" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    try_files $uri =404;
+  }
+
+  location / {
+    try_files $uri $uri/ =404;
+  }
+}

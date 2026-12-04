@@ -1,0 +1,11 @@
+.git
+.github
+node_modules
+dist
+exports
+packed
+test-results
+playwright-report
+docs
+tests
+*.md

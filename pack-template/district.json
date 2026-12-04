@@ -1,0 +1,21 @@
+{
+  "name": "Example Union High School District",
+  "shortName": "Example Union High",
+  "abbreviation": "EUHSD",
+  "areaName": "Exampleville",
+  "state": "CA",
+  "county": "Example",
+  "cdCode": "0000000",
+  "website": {
+    "domain": "example-district.org",
+    "home": "https://www.example-district.org/"
+  },
+  "contact": "Example Union High School District Technology Services",
+  "poster": {
+    "titleLines": ["Example Union High", "School District"],
+    "subtitle": "District Atlas"
+  },
+  "homeSiteId": "district-office",
+  "basemapFallbackBbox": [-123.0, 40.0, -122.0, 41.0],
+  "logoImageHosts": []
+}

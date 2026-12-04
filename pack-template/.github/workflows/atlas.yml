@@ -1,0 +1,121 @@
+name: Atlas data
+
+# Runs the platform's data pipeline for this district on a GitHub-hosted runner and
+# commits the results to this repository.
+#
+#   refresh  schools, boundary, basemap and terrain from public sources, then rebuild
+#   logos    header logos from the district's own school websites, and their emblems
+#   check    build the site from this pack, to prove the pack is complete
+#
+# Triggers: run it from the Actions tab and pick a task, or push a change to
+# data/refresh.trigger (refresh) or data/site-logos.trigger (logos).
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: What to run
+        type: choice
+        options: [refresh, logos, check]
+        default: refresh
+  push:
+    paths:
+      - 'data/refresh.trigger'
+      - 'data/site-logos.trigger'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: atlas-data-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  PLATFORM_REPO: jgmachine/district-atlas
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out this pack
+        uses: actions/checkout@v4
+        with:
+          path: pack
+          fetch-depth: 2
+
+      - name: Decide what to run
+        id: plan
+        working-directory: pack
+        run: |
+          task="${{ inputs.task }}"
+          if [ -z "$task" ]; then
+            if git diff --name-only HEAD~1 HEAD | grep -q '^data/site-logos.trigger$'; then task=logos; else task=refresh; fi
+          fi
+          echo "task=$task" >> "$GITHUB_OUTPUT"
+          echo "ref=$(tr -d '[:space:]' < platform.ref)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the platform
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ env.PLATFORM_REPO }}
+          ref: ${{ steps.plan.outputs.ref }}
+          path: platform
+
+      - name: Put the pack where the platform looks for it
+        run: |
+          rm -rf platform/district
+          mv pack platform/district
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: platform/.nvmrc
+
+      - run: npm ci
+        working-directory: platform
+
+      - name: Install the pmtiles CLI
+        if: steps.plan.outputs.task == 'refresh'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/pmtiles"
+          gh release download --repo protomaps/go-pmtiles --pattern '*Linux_x86_64.tar.gz' --dir "$RUNNER_TEMP/pmtiles"
+          tar -xzf "$RUNNER_TEMP"/pmtiles/*.tar.gz -C "$RUNNER_TEMP/pmtiles"
+          echo "$RUNNER_TEMP/pmtiles" >> "$GITHUB_PATH"
+
+      - name: Refresh public data
+        if: steps.plan.outputs.task == 'refresh'
+        continue-on-error: true
+        working-directory: platform
+        run: (npm run data:fetch && npm run data:build && npm run data:validate) 2>&1 | tee "$RUNNER_TEMP/atlas.log"
+
+      - name: Fetch logos
+        if: steps.plan.outputs.task == 'logos'
+        continue-on-error: true
+        working-directory: platform
+        run: (npm run logos:fetch && npm run logos:emblems) 2>&1 | tee "$RUNNER_TEMP/atlas.log"
+
+      - name: Build the site
+        if: steps.plan.outputs.task == 'check'
+        working-directory: platform
+        run: npm run data:validate && npm run build
+
+      - name: Commit what changed
+        if: steps.plan.outputs.task != 'check'
+        working-directory: platform/district
+        run: |
+          mkdir -p data/sources/_logs
+          if [ -f "$RUNNER_TEMP/atlas.log" ]; then
+            tr '\r' '\n' < "$RUNNER_TEMP/atlas.log" | grep -v 'fetching chunks' > "data/sources/_logs/${{ steps.plan.outputs.task }}.log" || true
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+          else
+            git commit -m "data: ${{ steps.plan.outputs.task }} ($(date -u +%F))"
+            git pull --rebase --autostash origin "${GITHUB_REF_NAME}"
+            git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi

@@ -1,0 +1,198 @@
+@import 'tailwindcss';
+
+/* Self-hosted type: no requests to third-party font services (see docs/security). */
+@import '@fontsource/ibm-plex-sans/latin-400.css';
+@import '@fontsource/ibm-plex-sans/latin-500.css';
+@import '@fontsource/ibm-plex-sans/latin-600.css';
+@import '@fontsource/ibm-plex-sans-condensed/latin-400.css';
+@import '@fontsource/ibm-plex-sans-condensed/latin-500.css';
+@import '@fontsource/ibm-plex-sans-condensed/latin-600.css';
+@import '@fontsource/ibm-plex-mono/latin-400.css';
+@import '@fontsource/ibm-plex-mono/latin-500.css';
+
+/*
+ * Design tokens. Colours resolve to CSS variables written by features/themes/applyTheme.ts,
+ * so every utility below follows the active theme. The fallbacks are the Midnight
+ * values and only matter for the instant before the script runs.
+ */
+@theme inline {
+  --color-bg: var(--da-bg, #0a1420);
+  --color-surface: var(--da-surface, #0e1b2a);
+  --color-raised: var(--da-surface-raised, #132536);
+  --color-line: var(--da-line, #1e3347);
+  --color-line-strong: var(--da-line-strong, #2c465e);
+  --color-ink: var(--da-text, #e7eff6);
+  --color-ink-muted: var(--da-text-muted, #94a9bc);
+  --color-ink-faint: var(--da-text-faint, #637b90);
+  --color-accent: var(--da-accent, #48d4ed);
+  --color-on-accent: var(--da-on-accent, #06202a);
+  --color-focus: var(--da-focus, #8be6f7);
+  --color-warn: var(--da-warn, #edb96a);
+
+  --font-sans: 'IBM Plex Sans', system-ui, sans-serif;
+  --font-cond: 'IBM Plex Sans Condensed', 'IBM Plex Sans', system-ui, sans-serif;
+  --font-mono: 'IBM Plex Mono', ui-monospace, monospace;
+
+  --text-2xs: 0.6875rem;
+  --radius-xs: 2px;
+  --radius-sm: 3px;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+  body {
+    margin: 0;
+    background: var(--color-bg);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: 14px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    overflow: hidden;
+  }
+  button {
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  /* Thin scrollbars that sit quietly inside panels. */
+  .scroll-quiet {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-line-strong) transparent;
+  }
+  /* Tabular figures for coordinates, identifiers and counts. */
+  .figures {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+}
+
+/* MapLibre canvas container inherits the theme's land colour while tiles load. */
+.maplibregl-map {
+  background: var(--da-map-land, #0a1420);
+  font-family: var(--font-sans);
+}
+.maplibregl-canvas:focus-visible {
+  outline: 2px solid var(--color-focus);
+  outline-offset: -2px;
+}
+
+/* Console theme: faint scan lines and darkened corners over the map, like a monitor. Decoration only. */
+.map-screen-effect {
+  display: none;
+}
+[data-theme='console'] .map-screen-effect {
+  display: block;
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(to bottom, rgb(0 0 0 / 0.2) 0 1px, transparent 1px 3px),
+    radial-gradient(ellipse at center, transparent 58%, rgb(0 6 10 / 0.6) 100%);
+}
+
+/* Tour caption: arrives once the camera is most of the way to the site. */
+@keyframes tour-caption-in {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.tour-caption {
+  animation: tour-caption-in 700ms 2400ms both ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .tour-caption {
+    animation: none;
+  }
+}
+
+/* Distance view: a radar-style sweep around the base site. Decoration only. */
+.range-sweep {
+  position: absolute;
+  pointer-events: none;
+  border-radius: 50%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 295deg,
+    color-mix(in srgb, var(--da-accent) 26%, transparent) 360deg
+  );
+  animation: range-sweep 7s linear infinite;
+}
+@keyframes range-sweep {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .range-sweep {
+    display: none;
+  }
+}
+
+/* Rings spreading from the selected site. Decoration only. */
+.site-pulse {
+  position: absolute;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.site-pulse::before,
+.site-pulse::after {
+  content: '';
+  position: absolute;
+  left: -30px;
+  top: -30px;
+  width: 60px;
+  height: 60px;
+  border: 2px solid var(--da-accent);
+  border-radius: 50%;
+  opacity: 0;
+  animation: site-pulse 2.6s ease-out infinite;
+}
+.site-pulse::after {
+  animation-delay: 1.3s;
+}
+@keyframes site-pulse {
+  from {
+    transform: scale(0.25);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .site-pulse {
+    display: none;
+  }
+}
